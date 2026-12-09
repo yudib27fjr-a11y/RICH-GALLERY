@@ -282,4 +282,33 @@ route("GET", "/api/pelanggan", "semua", ({ query, user }) => {
   return hasil.slice(0, Number(query.semua) && user.peran === "admin" ? 5000 : 300);
 });
 
+/** Pelanggan yang order ulang (reorder), diurutkan dari yang paling sering. Satu pelanggan = nama + nomor HP yang sama
+ *  (tanpa nomor HP: nama saja). Opsional dari/sampai; bawaan seluruh riwayat. */
+route("GET", "/api/pelanggan/reorder", "admin", ({ query }) => {
+  const dari = /^\d{4}-\d{2}-\d{2}$/.test(query.dari || "") ? query.dari : "0000-00-00", sampai = /^\d{4}-\d{2}-\d{2}$/.test(query.sampai || "") ? query.sampai : "9999-99-99";
+  const per = new Map(), kunciSale = new Map();
+  for (const s of all("SELECT id, pelanggan, hp, tgl, total FROM sales WHERE batal_at IS NULL AND tgl BETWEEN ? AND ? ORDER BY tgl, id", [dari, sampai])) {
+    const nama = String(s.pelanggan || "").trim().toUpperCase().replace(/\s+/g, " "), hp = hpKunci(s.hp);
+    if (!nama || nama === "CUSTOMER" || nama === "UMUM" || nama === "-") { if (!hp) continue; }
+    const k = (hp || "-") + "|" + nama;
+    let p = per.get(k);
+    if (!p) per.set(k, p = { nama, hp: hp ? String(s.hp).trim() : "", transaksi: 0, total: 0, pertama: s.tgl, terakhir: s.tgl, barang: {} });
+    p.transaksi++; p.total += s.total; p.terakhir = s.tgl;
+    kunciSale.set(s.id, p);
+  }
+  // Barang favorit tiap pelanggan
+  for (const i of all("SELECT si.sale_id, si.nama, si.qty FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE s.batal_at IS NULL AND s.tgl BETWEEN ? AND ? AND si.kategori <> 'ADDITIONAL'", [dari, sampai])) {
+    const p = kunciSale.get(i.sale_id); if (p) p.barang[i.nama] = (p.barang[i.nama] || 0) + i.qty;
+  }
+  const semua = [...per.values()];
+  const daftar = semua.filter(p => p.transaksi >= 2).map(p => {
+    const fav = Object.entries(p.barang).sort((a, b) => b[1] - a[1])[0];
+    const jarak = p.transaksi > 1 ? Math.round((Date.parse(p.terakhir) - Date.parse(p.pertama)) / 86400000 / (p.transaksi - 1)) : null;
+    return { nama: p.nama, hp: p.hp, transaksi: p.transaksi, total: p.total, rata: Math.round(p.total / p.transaksi), pertama: p.pertama, terakhir: p.terakhir, jarak_hari: jarak, favorit: fav ? fav[0] : "" };
+  }).sort((a, b) => b.transaksi - a.transaksi || b.total - a.total || b.terakhir.localeCompare(a.terakhir));
+  const nilaiReorder = daftar.reduce((a, p) => a + p.total, 0), nilaiSemua = semua.reduce((a, p) => a + p.total, 0);
+  return { pelanggan: semua.length, reorder: daftar.length, persen: semua.length ? Math.round(daftar.length / semua.length * 100) : 0,
+    persenOmzet: nilaiSemua ? Math.round(nilaiReorder / nilaiSemua * 100) : 0, daftar: daftar.slice(0, 2000) };
+});
+
 export { muatPenjualan, hapusPenjualan };

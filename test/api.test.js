@@ -338,6 +338,22 @@ test("produk baru dari form produksi: karyawan bisa mendaftarkan (nama sama dipa
   assert.equal((await admin("GET", "/api/bootstrap")).data.produk.find(x => x.id === r.data.id).stok, 3);
 });
 
+test("pelanggan reorder: nama + no HP sama dihitung satu orang, urut dari yang paling sering", async () => {
+  const boot = (await admin("GET", "/api/bootstrap")).data, p = boot.produk.find(x => x.harga > 0 && x.kategori !== "ADDITIONAL");
+  const jual = (pelanggan, hp) => admin("POST", "/api/penjualan", { items: [{ product_id: p.id, harga: p.harga, qty: 1 }], pelanggan, hp, metode: "Tunai" });
+  for (let i = 0; i < 3; i++) assert.equal((await jual("Bu Reorder Tiga", "0812-9999-0001")).status, 200);
+  await jual("bu reorder tiga", "+62 812 9999 0001"); // nama & HP sama walau ditulis beda
+  await jual("Pak Reorder Dua", "081299990002"); await jual("Pak Reorder Dua", "081299990002");
+  await jual("Bu Reorder Tiga", "081299990003"); // nama sama, HP beda → orang lain (1×)
+  assert.equal((await kasir("GET", "/api/pelanggan/reorder")).status, 403);
+  const R = (await admin("GET", "/api/pelanggan/reorder")).data;
+  const a = R.daftar.find(x => x.nama === "BU REORDER TIGA"), b = R.daftar.find(x => x.nama === "PAK REORDER DUA");
+  assert.equal(a.transaksi, 4); assert.equal(b.transaksi, 2); assert.equal(a.favorit, p.nama);
+  assert.ok(R.daftar.indexOf(a) < R.daftar.indexOf(b), "urut dari terbanyak");
+  assert.equal(R.daftar.filter(x => x.nama === "BU REORDER TIGA").length, 1, "HP berbeda tidak ikut (hanya 1×)");
+  assert.ok(R.pelanggan >= R.reorder && R.persen >= 0);
+});
+
 test("toko asli: alamat demo tidak aktif", async () => {
   assert.equal((await admin("GET", "/api/demo/info")).status, 404);
   assert.equal((await admin("POST", "/api/demo/masuk", { peran: "admin" })).status, 404);

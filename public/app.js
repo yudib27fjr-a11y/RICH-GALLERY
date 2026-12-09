@@ -2322,6 +2322,47 @@ async function laporanWA(){
     $("#lwWa", m).onclick = () => bukaWA("", $("#lwT", m).value);
   });
 }
+/** Pelanggan reorder (admin): nama + no HP sama, diurutkan dari yang paling sering order. */
+const baruReorder = p => `<div class="li rr-li"><span class="rr-no">${p.no}</span><div class="main"><div class="t">${esc(p.nama || "TANPA NAMA")} <span class="rr-x">${p.transaksi}×</span></div>
+  <div class="small muted">${esc(p.hp ? samarHp(p.hp) : "tanpa no HP")} · terakhir ${tglPendek(p.terakhir)}${p.jarak_hari >= 1 ? ` · order tiap ±${p.jarak_hari} hari` : ""}${p.favorit ? `<br>❤️ ${esc(p.favorit)}` : ""}</div></div>
+  <div style="text-align:right"><div class="num" style="font-weight:700">${rp(p.total)}</div>${nomorWA(p.hp) ? `<a class="btn sm" href="https://wa.me/${nomorWA(p.hp)}" target="_blank" rel="noopener">WA</a>` : ""}</div></div>`;
+async function isiReorderLaporan(){
+  const el = $("#lReorder"); if (!el) return;
+  const R = await api("GET", "/api/pelanggan/reorder").catch(() => null);
+  if (!R || !document.body.contains(el)) return;
+  R.daftar.forEach((p, i) => p.no = i + 1);
+  el.innerHTML = `<h3 style="font-size:16px;margin-bottom:6px">🔁 Pelanggan reorder <span class="small muted">semua waktu</span></h3>
+    <div class="rr-ringkas"><div><b>${R.reorder}</b><small>pelanggan order ulang</small></div><div><b>${R.persen}%</b><small>dari ${R.pelanggan} pelanggan</small></div><div><b>${R.persenOmzet}%</b><small>omzet dari mereka</small></div></div>
+    <div class="list">${R.daftar.slice(0, 10).map(baruReorder).join("") || `<div class="empty">Belum ada pelanggan yang order lebih dari sekali.</div>`}</div>
+    ${R.daftar.length ? `<button class="btn sm" id="lRrSemua" type="button" style="margin-top:8px">Lihat semua (${R.daftar.length}) · cari · unduh</button>` : ""}
+    <p class="small muted" style="margin:8px 0 0">Dihitung dari transaksi dengan <b>nama &amp; nomor HP yang sama</b> (tanpa no HP: nama saja). Isi nama &amp; no HP pelanggan di kasir supaya terhitung.</p>`;
+  const t = $("#lRrSemua"); if (t) t.onclick = () => daftarReorder(R);
+}
+function daftarReorder(R){
+  const [a, b] = rangeLap();
+  modal(`<div class="modal-kepala"><h3>🔁 Pelanggan reorder</h3>${tombolTutup()}</div>
+    <div class="seg" id="rrM" style="margin-bottom:8px"><button type="button" data-m="semua" class="on">Semua waktu</button><button type="button" data-m="periode">Periode laporan (${tglPendek(a)}–${tglPendek(b)})</button></div>
+    <input type="search" id="rrQ" placeholder="Cari nama / no HP…" autocomplete="off">
+    <div class="small muted" id="rrInfo" style="margin:6px 0"></div>
+    <div class="list" id="rrList" style="max-height:55vh;overflow:auto"></div>
+    <div class="actions"><button class="btn" id="rrCsv" type="button">Unduh CSV</button><button class="btn" data-close>Tutup</button></div>`, m => {
+    let D = R;
+    const gambar = () => {
+      const q = $("#rrQ", m).value.trim().toUpperCase(), qd = q.replace(/\D/g, "");
+      const c = D.daftar.filter(p => !q || p.nama.includes(q) || (qd.length >= 3 && String(p.hp).replace(/\D/g, "").includes(qd)));
+      $("#rrInfo", m).textContent = `${D.reorder} dari ${D.pelanggan} pelanggan order ulang (${D.persen}%) · ${D.persenOmzet}% omzet`;
+      $("#rrList", m).innerHTML = c.slice(0, 300).map(baruReorder).join("") || `<div class="empty">Tidak ada.</div>`;
+    };
+    $$("#rrM button", m).forEach(btn => btn.onclick = () => coba(async () => {
+      $$("#rrM button", m).forEach(x => x.classList.toggle("on", x === btn));
+      D = btn.dataset.m === "semua" ? R : await api("GET", `/api/pelanggan/reorder?dari=${a}&sampai=${b}`);
+      D.daftar.forEach((p, i) => p.no = i + 1); gambar();
+    }));
+    $("#rrQ", m).oninput = gambar; gambar();
+    $("#rrCsv", m).onclick = () => unduhCSV(`pelanggan-reorder-${today()}.csv`, [["Peringkat", "Nama", "No HP", "Jumlah order", "Total belanja", "Rata-rata", "Order pertama", "Order terakhir", "Jarak rata-rata (hari)", "Barang favorit"],
+      ...D.daftar.map(p => [p.no, p.nama, p.hp, p.transaksi, p.total, p.rata, p.pertama, p.terakhir, p.jarak_hari ?? "", p.favorit])]);
+  });
+}
 /** Data pelanggan (admin): dari seluruh riwayat transaksi. */
 async function dataPelanggan(){
   const semua = await coba(() => api("GET", "/api/pelanggan?semua=1")); if (!semua) return;
@@ -4586,6 +4627,7 @@ function vLaporan(){
     </section>
     <div class="grid2" style="margin-top:14px;align-items:start">
       ${L.perUnit ? `<section class="panel"><h3 style="font-size:16px;margin-bottom:10px">🏬 Per unit usaha</h3><div class="stack small" style="gap:9px">${L.perUnit.map(x => { const u = infoUnit(x.unit) || {}; return `<div><div class="row" style="justify-content:space-between"><span><b>${u.ikon || ""} ${esc(u.nama || x.unit)}</b> <span class="muted">${x.transaksi} trx · ×${fq(x.qty)}</span></span><span class="num"><b>${rp(x.nilai)}</b></span></div><div class="hbar" style="--c:${u.warna}"><i style="width:${L.bruto ? (x.nilai / L.bruto * 100).toFixed(1) : 0}%;background:${u.warna}"></i></div></div>`; }).join("")}</div><p class="small muted" style="margin:8px 0 0">Nilai barang sebelum diskon. Unit dikenali dari kategori produk / jenis pesanan; Additional ikut barang lain di transaksi yang sama.${isAdmin() ? " Atur di Pengaturan → Unit usaha." : ""}</p></section>` : ""}
+      ${isAdmin() ? `<section class="panel" id="lReorder"><h3 style="font-size:16px;margin-bottom:6px">🔁 Pelanggan reorder</h3><div class="small muted">Memuat…</div></section>` : ""}
       <section class="panel"><h3 style="font-size:16px;margin-bottom:10px">Per kategori</h3>${L.perKategori.length ? `<div class="stack small" style="gap:8px">${L.perKategori.map(k => `<div><div class="row" style="justify-content:space-between"><span>${esc(toTitle(k.kategori))} <span class="muted">×${fq(k.qty)}</span></span><span class="num">${rp(k.nilai)}</span></div><div class="hbar"><i style="width:${(k.nilai / L.bruto * 100).toFixed(1)}%"></i></div></div>`).join("")}</div>` : `<div class="empty">-</div>`}</section>
       <section class="panel"><h3 style="font-size:16px;margin-bottom:10px">Produk terlaris</h3>${L.terlaris.length ? `<table><tbody>${L.terlaris.map((t, i) => `<tr><td class="muted num">${i + 1}</td><td>${esc(t.nama)}</td><td class="r num">×${fq(t.qty)}</td><td class="r num">${rp(t.nilai)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">-</div>`}</section>
       <section class="panel"><h3 style="font-size:16px;margin-bottom:10px">Ringkasan</h3><table><tbody>
@@ -4598,6 +4640,7 @@ function vLaporan(){
       </tbody></table></section>
       <section class="panel"><h3 style="font-size:16px;margin-bottom:10px">Bahan perlu dibeli</h3>${L.bahanKritis.length ? `<table><tbody>${L.bahanKritis.map(x => `<tr><td>${esc(x.nama)}</td><td class="r num" style="color:${x.stok <= 0 ? "var(--bad)" : "var(--warn)"};font-weight:700">${fq(x.stok)}</td><td class="r small muted">min ${fq(x.stok_min)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">Semua bahan di atas batas minimum.</div>`}</section>
     </div>`;
+    isiReorderLaporan();
   });
 }
 

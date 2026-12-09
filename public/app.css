@@ -702,3 +702,9 @@ body.ada-demo .topbar{padding-top:10px}
 .demo-fitur b{font-size:13.5px;line-height:1.2}
 .demo-fitur small{font-size:11.5px;color:var(--muted);line-height:1.25}
 .btn.demo-wa{background:#25d366;color:#fff;border-color:#1ebe5a;text-decoration:none;text-align:center;font-weight:800}
+.rr-ringkas{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 10px}
+.rr-ringkas div{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column}
+.rr-ringkas b{font-size:20px}.rr-ringkas small{font-size:11.5px;color:var(--muted);line-height:1.2}
+.rr-li{align-items:center}.rr-no{flex:0 0 28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;background:var(--surface-2);border:1px solid var(--line)}
+.rr-li:nth-child(1) .rr-no{background:#fbbf24;color:#422006;border-color:#f59e0b}.rr-li:nth-child(2) .rr-no{background:#d1d5db;color:#1f2937}.rr-li:nth-child(3) .rr-no{background:#f0a36b;color:#431407}
+.rr-x{display:inline-block;font-size:12px;font-weight:800;color:#fff;background:var(--brand,#8e1d4b);padding:1px 7px;border-radius:999px;vertical-align:2px}
