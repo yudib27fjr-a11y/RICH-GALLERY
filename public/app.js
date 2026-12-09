@@ -2335,7 +2335,7 @@ async function isiReorderLaporan(){
     <div class="rr-ringkas"><div><b>${R.reorder}</b><small>pelanggan order ulang</small></div><div><b>${R.persen}%</b><small>dari ${R.pelanggan} pelanggan</small></div><div><b>${R.persenOmzet}%</b><small>omzet dari mereka</small></div></div>
     <div class="list">${R.daftar.slice(0, 10).map(baruReorder).join("") || `<div class="empty">Belum ada pelanggan yang order lebih dari sekali.</div>`}</div>
     ${R.daftar.length ? `<button class="btn sm" id="lRrSemua" type="button" style="margin-top:8px">Lihat semua (${R.daftar.length}) · cari · unduh</button>` : ""}
-    <p class="small muted" style="margin:8px 0 0">Dihitung dari transaksi dengan <b>nama &amp; nomor HP yang sama</b> (tanpa no HP: nama saja). Isi nama &amp; no HP pelanggan di kasir supaya terhitung.</p>`;
+    <p class="small muted" style="margin:8px 0 0">Dihitung dari transaksi dengan <b>nama &amp; nomor HP yang sama</b> (tanpa no HP: nama saja). Transaksi atas nama pemilik &amp; karyawan tidak dihitung. Isi nama &amp; no HP pelanggan di kasir supaya terhitung.</p>`;
   const t = $("#lRrSemua"); if (t) t.onclick = () => daftarReorder(R);
 }
 function daftarReorder(R){

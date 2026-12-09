@@ -352,6 +352,10 @@ test("pelanggan reorder: nama + no HP sama dihitung satu orang, urut dari yang p
   assert.ok(R.daftar.indexOf(a) < R.daftar.indexOf(b), "urut dari terbanyak");
   assert.equal(R.daftar.filter(x => x.nama === "BU REORDER TIGA").length, 1, "HP berbeda tidak ikut (hanya 1×)");
   assert.ok(R.pelanggan >= R.reorder && R.persen >= 0);
+  // Nama karyawan / pemilik tidak masuk daftar
+  const staf = boot.staf.find(x => x.peran !== "admin");
+  await jual(staf.nama, "081299990009"); await jual(staf.nama.toLowerCase(), "081299990009");
+  assert.ok(!(await admin("GET", "/api/pelanggan/reorder")).data.daftar.some(x => x.nama === staf.nama.toUpperCase()));
 });
 
 test("toko asli: alamat demo tidak aktif", async () => {

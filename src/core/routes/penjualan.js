@@ -287,8 +287,11 @@ route("GET", "/api/pelanggan", "semua", ({ query, user }) => {
 route("GET", "/api/pelanggan/reorder", "admin", ({ query }) => {
   const dari = /^\d{4}-\d{2}-\d{2}$/.test(query.dari || "") ? query.dari : "0000-00-00", sampai = /^\d{4}-\d{2}-\d{2}$/.test(query.sampai || "") ? query.sampai : "9999-99-99";
   const per = new Map(), kunciSale = new Map();
+  // Pemilik & karyawan (mis. YUDI, IZA) bukan pelanggan: transaksi atas nama mereka tidak dihitung
+  const staf = new Set(all("SELECT nama FROM users").map(u => String(u.nama || "").trim().toUpperCase().replace(/\s+/g, " ")));
   for (const s of all("SELECT id, pelanggan, hp, tgl, total FROM sales WHERE batal_at IS NULL AND tgl BETWEEN ? AND ? ORDER BY tgl, id", [dari, sampai])) {
     const nama = String(s.pelanggan || "").trim().toUpperCase().replace(/\s+/g, " "), hp = hpKunci(s.hp);
+    if (staf.has(nama)) continue;
     if (!nama || nama === "CUSTOMER" || nama === "UMUM" || nama === "-") { if (!hp) continue; }
     const k = (hp || "-") + "|" + nama;
     let p = per.get(k);
