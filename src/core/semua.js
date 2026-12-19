@@ -29,4 +29,4 @@ export { rekapProduksiHarian } from "./routes/produksi.js";
 export { cekKontenBaru } from "./routes/konten.js";
 export { pengingatTugasHarian } from "./routes/promosi.js";
 export { terimaEmail } from "./routes/belanja.js";
-export { isiDemo, gantiMerek, demoAktif } from "./demo.js";
+export { isiDemo, gantiMerek, demoAktif, MEREK_DEMO, WA_DEMO } from "./demo.js";

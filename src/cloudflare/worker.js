@@ -3,7 +3,7 @@
    - Semua /api/* diteruskan ke SATU Durable Object "toko" yang memegang database SQLite toko.
      Satu objek = satu database = semua permintaan berurutan, jadi aturan stok & nomor nota tetap aman.
    - Cron tiap 5 menit membangunkan objek untuk mengirim antrean ke Google Sheet. */
-import { pasangDriver, migrasi, seedJikaKosong, isiDemo, gantiMerek, demoAktif, jalankan, cariRoute, kirimOutbox, kirimNotif, bersihkanSesiKadaluarsa, hapusFotoAbsenLama, hapusNotaBelanjaLama, terimaEmail, rekapProduksiHarian, cekKontenBaru, pengingatTugasHarian } from "../core/semua.js";
+import { pasangDriver, migrasi, seedJikaKosong, isiDemo, gantiMerek, demoAktif, jalankan, cariRoute, kirimOutbox, kirimNotif, bersihkanSesiKadaluarsa, hapusFotoAbsenLama, hapusNotaBelanjaLama, terimaEmail, rekapProduksiHarian, cekKontenBaru, pengingatTugasHarian, MEREK_DEMO, WA_DEMO } from "../core/semua.js";
 import { mimeKeTeks } from "./email.js";
 import { buatDriverDO } from "./driver.js";
 import { pasangPlatformCF } from "./platform.js";
@@ -139,6 +139,13 @@ async function demoFetch(req, env, url){
   if (url.pathname.startsWith("/api/")) {
     // Tiap pengunjung: database sendiri (dikenali dari cookie), supaya coba-coba orang lain tidak saling mengganggu.
     let id = parseCookies(req.headers.get("cookie") || "").rg_demo || "", baru = false;
+    // Yang baru membuka halaman belum dibuatkan database (mengisinya ±4.000 baris tulis, dari kuota harian yang sama dengan toko asli).
+    // Database contoh baru dibuat saat tombol "Coba sebagai …" ditekan.
+    if (!/^[A-Za-z0-9]{20,40}$/.test(id) && !(req.method === "POST" && url.pathname === "/api/demo/masuk")) {
+      if (req.method === "GET" && url.pathname === "/api/demo/info") return json(200, { demo: true, merek: MEREK_DEMO, wa: WA_DEMO });
+      if (req.method === "GET" && url.pathname === "/api/status") return json(200, { perluSetup: false, masuk: false, cabang: false });
+      return json(401, { error: "Silakan masuk dulu" });
+    }
     if (!/^[A-Za-z0-9]{20,40}$/.test(id)) { id = crypto.randomUUID().replace(/-/g, ""); baru = true; }
     const rq = new Request(req); rq.headers.set("x-rg-demo", "1");
     let res;

@@ -26,7 +26,8 @@ export async function kirimOutbox({ paksa = false } = {}){
         setSetting("sync_terakhir", new Date().toISOString()); setSetting("sync_galat", "");
         total += batch.length;
       } catch (e) {
-        run(`UPDATE outbox SET percobaan = percobaan + 1, galat = ? WHERE id IN (${ids})`, [String(e.message).slice(0, 300)]);
+        // Cukup catat di baris terdepan (itu yang dipakai untuk "mundur perlahan"): menulis ulang 300 baris tiap gagal menghabiskan kuota tulis Cloudflare.
+        run("UPDATE outbox SET percobaan = percobaan + 1, galat = ? WHERE id = ?", [String(e.message).slice(0, 300), batch[0].id]);
         setSetting("sync_galat", String(e.message).slice(0, 300));
         break;
       }

@@ -213,9 +213,32 @@ test("objek database gagal (kuota habis): API menjawab JSON 503 dengan pesan jel
   const { default: worker } = await import("../src/cloudflare/worker.js");
   const env = pesan => ({ TOKO: { idFromName: n => n, get: () => ({ fetch: async () => { throw new Error(pesan); } }) } });
   for (const host of ["pos.contoh.id", "demo.contoh.id"]) {
-    const r = await worker.fetch(new Request(`https://${host}/api/status`), env("Exceeded allowed rows read in Durable Objects free tier."));
+    const r = await worker.fetch(new Request(`https://${host}/api/status`, { headers: { Cookie: "rg_demo=" + "a".repeat(32) } }), env("Exceeded allowed rows read in Durable Objects free tier."), {});
     assert.equal(r.status, 503); assert.match((await r.json()).error, /batas pemakaian Cloudflare/);
   }
   const r = await worker.fetch(new Request("https://pos.contoh.id/api/status"), env("boom"));
   assert.equal(r.status, 503); assert.match((await r.json()).error, /sedang bermasalah.*boom/);
+});
+
+test("kirim ke Google Sheet gagal: hanya baris terdepan yang ditulis, semua tetap menunggu", async () => {
+  const { Toko } = await import("../src/cloudflare/worker.js");
+  const st = storageTiruan(path.join(dir, "gagal.sqlite")), toko = new Toko({ storage: st, waitUntil: () => {} }, {});
+  await toko.fetch(new Request("https://toko/api/status"));
+  st.sql.exec("INSERT OR REPLACE INTO settings(kunci, nilai) VALUES ('sync_url', '\"http://127.0.0.1:1/x\"')");
+  for (let i = 0; i < 50; i++) st.sql.exec("INSERT INTO outbox(tipe, baris) VALUES ('uji', '{}')");
+  await toko.fetch(new Request("https://toko/__tugas"));
+  const r = st.sql.exec("SELECT COUNT(*) n, SUM(percobaan) p, SUM(terkirim IS NULL) m FROM outbox").toArray()[0];
+  assert.deepEqual({ ...r }, { n: 50, p: 1, m: 50 });
+});
+
+test("demo: membuka halaman saja tidak membuat database; baru saat tombol coba ditekan", async () => {
+  const { default: worker } = await import("../src/cloudflare/worker.js");
+  let n = 0; const env = { TOKO: { idFromName: x => x, get: () => ({ fetch: async () => { n++; return new Response("{}"); } }) } };
+  const minta = (method, p) => worker.fetch(new Request("https://demo.contoh.id" + p, { method }), env);
+  assert.equal((await (await minta("GET", "/api/demo/info")).json()).demo, true);
+  assert.equal((await (await minta("GET", "/api/status")).json()).masuk, false);
+  assert.equal((await minta("GET", "/api/bootstrap")).status, 401);
+  assert.equal(n, 0);
+  const r = await minta("POST", "/api/demo/masuk");
+  assert.equal(n, 1); assert.match(r.headers.get("set-cookie"), /rg_demo=/);
 });
