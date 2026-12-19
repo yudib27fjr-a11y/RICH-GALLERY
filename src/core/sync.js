@@ -31,7 +31,12 @@ export async function kirimOutbox({ paksa = false } = {}){
         break;
       }
     }
-    run("DELETE FROM outbox WHERE terkirim IS NOT NULL AND terkirim < datetime('now', '-90 days')");
+    // Riwayat lama dibuang sekali sehari saja: perintah ini membaca SELURUH tabel outbox (kuota baca harian Cloudflare terbatas).
+    const hari = new Date().toISOString().slice(0, 10);
+    if (getSettings().outbox_bersih_tgl !== hari) {
+      run("DELETE FROM outbox WHERE terkirim IS NOT NULL AND terkirim < datetime('now', '-90 days')");
+      setSetting("outbox_bersih_tgl", hari);
+    }
   } finally { jalan = false; }
   return { terkirim: total };
 }

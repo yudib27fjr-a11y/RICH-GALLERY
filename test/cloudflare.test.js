@@ -191,3 +191,31 @@ test("cadangan JSON Cloudflare bisa dipulihkan utuh; file .db ditolak dengan pes
   const r = await admin("POST", "/api/pulihkan", { data: db, konfirmasi: "GANTI SEMUA DATA" });
   assert.equal(r.status, 400); assert.match(r.data.error, /Kirim semua data/);
 });
+
+test("kuota Cloudflare: permintaan baca tidak memindai outbox, pembersihan hanya sekali sehari", async () => {
+  const { Toko } = await import("../src/cloudflare/worker.js");
+  const st = storageTiruan(path.join(dir, "hemat.sqlite")), asli = st.sql.exec, log = [];
+  st.sql.exec = (q, ...b) => { log.push(q); return asli(q, ...b); };
+  const tunggu = [], toko = new Toko({ storage: st, waitUntil: p => tunggu.push(p) }, {});
+  const minta = async (url, opsi) => { const r = await toko.fetch(new Request("https://toko" + url, opsi)); await Promise.all(tunggu.splice(0)); return r; };
+  await minta("/api/status");
+  asli("INSERT OR REPLACE INTO settings(kunci, nilai) VALUES ('sync_url', '\"http://127.0.0.1:1/x\"')");
+  asli("INSERT INTO outbox(tipe, baris, terkirim) VALUES ('uji', '{}', datetime('now', '-100 days')), ('uji', '{}', datetime('now'))");
+  log.length = 0;
+  for (let i = 0; i < 5; i++) assert.equal((await minta("/api/status")).status, 200);
+  assert.equal(log.filter(q => /outbox/.test(q)).length, 0);
+  for (let i = 0; i < 3; i++) assert.equal((await minta("/__tugas")).status, 200);
+  for (const pola of [/DELETE FROM outbox/, /UPDATE absen SET foto/, /UPDATE belanja SET nota/, /DELETE FROM sessions/]) assert.equal(log.filter(q => pola.test(q)).length, 1, String(pola));
+  assert.equal(asli("SELECT COUNT(*) n FROM outbox").toArray()[0].n, 1, "hanya riwayat lebih dari 90 hari yang dibuang");
+});
+
+test("objek database gagal (kuota habis): API menjawab JSON 503 dengan pesan jelas", async () => {
+  const { default: worker } = await import("../src/cloudflare/worker.js");
+  const env = pesan => ({ TOKO: { idFromName: n => n, get: () => ({ fetch: async () => { throw new Error(pesan); } }) } });
+  for (const host of ["pos.contoh.id", "demo.contoh.id"]) {
+    const r = await worker.fetch(new Request(`https://${host}/api/status`), env("Exceeded allowed rows read in Durable Objects free tier."));
+    assert.equal(r.status, 503); assert.match((await r.json()).error, /batas pemakaian Cloudflare/);
+  }
+  const r = await worker.fetch(new Request("https://pos.contoh.id/api/status"), env("boom"));
+  assert.equal(r.status, 503); assert.match((await r.json()).error, /sedang bermasalah.*boom/);
+});

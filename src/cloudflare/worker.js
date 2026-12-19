@@ -8,6 +8,7 @@ import { mimeKeTeks } from "./email.js";
 import { buatDriverDO } from "./driver.js";
 import { pasangPlatformCF } from "./platform.js";
 import { platform } from "../core/platform.js";
+import { getSettings, setSetting } from "../core/db.js";
 
 const COOKIE = "rg_sid";
 const HEADER_AMAN = {
@@ -65,9 +66,14 @@ export class Toko {
       catch (e) { console.error("email", e.message); return json(500, { error: e.message }); }
     }
     if (url.pathname === "/__tugas") { // dari cron
-      bersihkanSesiKadaluarsa();
-      try { hapusFotoAbsenLama(); } catch (e) { console.error("hapus foto absen", e.message); }
-      try { hapusNotaBelanjaLama(); } catch (e) { console.error("hapus nota belanja", e.message); }
+      // Bersih-bersih cukup sekali sehari: membaca banyak baris, sedangkan kuota baca harian Cloudflare terbatas.
+      const hari = new Date().toISOString().slice(0, 10);
+      if (getSettings().bersih_tgl !== hari) {
+        bersihkanSesiKadaluarsa();
+        try { hapusFotoAbsenLama(); } catch (e) { console.error("hapus foto absen", e.message); }
+        try { hapusNotaBelanjaLama(); } catch (e) { console.error("hapus nota belanja", e.message); }
+        setSetting("bersih_tgl", hari);
+      }
       await kirimOutbox().catch(() => {});
       try { rekapProduksiHarian(); } catch (e) { console.error("rekap produksi", e.message); }
       try { pengingatTugasHarian(); } catch (e) { console.error("pengingat tugas", e.message); }
@@ -102,7 +108,8 @@ export class Toko {
         return new Response(hasil.unduh.isi, { status: 200, headers: { "Content-Type": hasil.unduh.tipe, "Content-Disposition": `attachment; filename="${hasil.unduh.nama}"`, "Cache-Control": "no-store", ...HEADER_AMAN, ...extra } });
       }
       // Ada antrean Google Sheet: kirim sebentar lagi (tanpa menahan jawaban ke kasir).
-      if (!this.demo) this.state.waitUntil?.(kirimOutbox().catch(() => {}));
+      // Hanya setelah ada perubahan; permintaan baca (cek versi tiap 15 detik) tidak perlu, sisanya dikirim cron.
+      if (req.method !== "GET" && !this.demo) this.state.waitUntil?.(kirimOutbox().catch(() => {}));
       if (req.method !== "GET" && !this.demo) this.state.waitUntil?.(kirimNotif().catch(e => console.error("notif", e.message))); // kabari HP admin
       if (this.demo) return new Response(gantiMerek(JSON.stringify(hasil.data)), { status: hasil.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...HEADER_AMAN, ...extra } });
       return json(hasil.status, hasil.data, extra);
@@ -110,6 +117,16 @@ export class Toko {
       return json(e.status || 500, { error: e.status ? e.message : "Terjadi kesalahan di server" });
     }
   }
+}
+
+/** Objek database gagal dijalankan (mis. kuota harian Cloudflare habis): beri pesan jelas, bukan halaman galat Cloudflare 1101. */
+function galatObjek(e){
+  const pesan = String(e && e.message || e);
+  console.error("objek toko", pesan);
+  const kuota = /exceeded|free tier|limit|quota/i.test(pesan);
+  return json(503, { error: kuota
+    ? "Server toko mencapai batas pemakaian Cloudflare. Batas harian paket gratis pulih pukul 08.00 WITA. Data toko tidak dihapus. (" + pesan.slice(0, 160) + ")"
+    : "Server toko sedang bermasalah. Coba lagi; bila berulang, hubungi admin. (" + pesan.slice(0, 160) + ")" });
 }
 
 const objekToko = env => env.TOKO.get(env.TOKO.idFromName("toko"));
@@ -124,7 +141,8 @@ async function demoFetch(req, env, url){
     let id = parseCookies(req.headers.get("cookie") || "").rg_demo || "", baru = false;
     if (!/^[A-Za-z0-9]{20,40}$/.test(id)) { id = crypto.randomUUID().replace(/-/g, ""); baru = true; }
     const rq = new Request(req); rq.headers.set("x-rg-demo", "1");
-    const res = await env.TOKO.get(env.TOKO.idFromName("demo:" + id)).fetch(rq);
+    let res;
+    try { res = await env.TOKO.get(env.TOKO.idFromName("demo:" + id)).fetch(rq); } catch (e) { return galatObjek(e); }
     if (!baru) return res;
     const r = new Response(res.body, res);
     r.headers.append("Set-Cookie", `rg_demo=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${3 * 86400}${url.protocol === "https:" ? "; Secure" : ""}`);
@@ -146,7 +164,7 @@ export default {
     if (/^demo\./.test(url.hostname) || env.DEMO === "1") return demoFetch(req, env, url);
     if (url.pathname.startsWith("/api/")) {
       const r = new Request(req); r.headers.delete("x-rg-demo"); // hanya Worker yang boleh menandai objek demo
-      return objekToko(env).fetch(r);
+      try { return await objekToko(env).fetch(r); } catch (e) { return galatObjek(e); }
     }
     return env.ASSETS.fetch(req);
   },
