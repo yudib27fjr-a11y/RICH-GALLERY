@@ -212,7 +212,7 @@ test("kuota Cloudflare: permintaan baca tidak memindai outbox, pembersihan hanya
 test("objek database gagal (kuota habis): API menjawab JSON 503 dengan pesan jelas", async () => {
   const { default: worker } = await import("../src/cloudflare/worker.js");
   const env = pesan => ({ TOKO: { idFromName: n => n, get: () => ({ fetch: async () => { throw new Error(pesan); } }) } });
-  for (const host of ["pos.contoh.id", "demo.contoh.id"]) {
+  for (const host of ["pos.contoh.id"]) { // (demo dihentikan)
     const r = await worker.fetch(new Request(`https://${host}/api/status`, { headers: { Cookie: "rg_demo=" + "a".repeat(32) } }), env("Exceeded allowed rows read in Durable Objects free tier."), {});
     assert.equal(r.status, 503); assert.match((await r.json()).error, /batas pemakaian Cloudflare/);
   }
@@ -231,7 +231,8 @@ test("kirim ke Google Sheet gagal: hanya baris terdepan yang ditulis, semua teta
   assert.deepEqual({ ...r }, { n: 50, p: 1, m: 50 });
 });
 
-test("demo: membuka halaman saja tidak membuat database; baru saat tombol coba ditekan", async () => {
+// Dilewati selama demo dihentikan (DEMO_AKTIF = false di worker.js)
+test.skip("demo: membuka halaman saja tidak membuat database; baru saat tombol coba ditekan", async () => {
   const { default: worker } = await import("../src/cloudflare/worker.js");
   let n = 0; const env = { TOKO: { idFromName: x => x, get: () => ({ fetch: async () => { n++; return new Response("{}"); } }) } };
   const minta = (method, p) => worker.fetch(new Request("https://demo.contoh.id" + p, { method }), env);

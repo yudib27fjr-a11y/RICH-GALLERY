@@ -132,6 +132,10 @@ function galatObjek(e){
 const objekToko = env => env.TOKO.get(env.TOKO.idFromName("toko"));
 
 /* ---------- Versi demo (promosi Yudsky Tech) ---------- */
+const DEMO_AKTIF = false;
+const DEMO_BERHENTI = `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Demo dihentikan</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:#f5f3ff;color:#1f2937;text-align:center;padding:24px}h1{font-size:22px;margin:0 0 8px}p{margin:0;color:#6b7280}</style></head>
+<body><div><h1>Demo aplikasi kasir sudah tidak tersedia</h1><p>Terima kasih sudah berkunjung · Yudsky Tech</p></div></body></html>`;
 const OG_DEMO = `<meta property="og:type" content="website"><meta property="og:title" content="Coba Aplikasi Kasir Toko — Demo gratis">
 <meta property="og:description" content="Kasir, stok, pesanan, absen wajah, gaji & laporan dalam 1 aplikasi. Coba langsung di HP — dibuat oleh Yudsky Tech.">
 <meta property="og:image" content="/demo/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">`;
@@ -168,7 +172,12 @@ async function demoFetch(req, env, url){
 export default {
   async fetch(req, env){
     const url = new URL(req.url);
-    if (/^demo\./.test(url.hostname) || env.DEMO === "1") return demoFetch(req, env, url);
+    if (/^demo\./.test(url.hostname) || env.DEMO === "1") {
+      // Versi demo DIHENTIKAN (permintaan pemilik, Des 2026) supaya tidak memakai kuota server toko.
+      // Untuk menyalakan lagi: ganti DEMO_AKTIF menjadi true.
+      if (!DEMO_AKTIF) return new Response(DEMO_BERHENTI, { status: 410, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
+      return demoFetch(req, env, url);
+    }
     if (url.pathname.startsWith("/api/")) {
       const r = new Request(req); r.headers.delete("x-rg-demo"); // hanya Worker yang boleh menandai objek demo
       try { return await objekToko(env).fetch(r); } catch (e) { return galatObjek(e); }

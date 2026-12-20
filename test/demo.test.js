@@ -59,7 +59,16 @@ function pengunjung(){
   };
 }
 
-test("demo: toko contoh netral, masuk tanpa password, tiap pengunjung terpisah", async () => {
+test("demo dihentikan: alamat demo hanya menampilkan pemberitahuan, tidak membuat database", async () => {
+  const a = pengunjung();
+  const r = await a("GET", "/api/demo/info"); assert.equal(r.status, 410); assert.match(r.teks, /tidak tersedia/);
+  assert.equal((await a("POST", "/api/demo/masuk", { peran: "admin" })).status, 410);
+  assert.equal((await a("GET", "/")).status, 410);
+  assert.equal(Object.keys(alarm).length, 0, "tidak ada database demo dibuat");
+});
+
+// Dilewati selama demo dihentikan (DEMO_AKTIF = false di worker.js)
+test.skip("demo: toko contoh netral, masuk tanpa password, tiap pengunjung terpisah", async () => {
   const a = pengunjung();
   const info = await a("GET", "/api/demo/info");
   assert.equal(info.status, 200); assert.equal(info.data.demo, true); assert.equal(typeof info.data.wa, "string"); assert.equal(info.data.merek, "Yudsky Tech");
